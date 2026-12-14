@@ -5,3 +5,4 @@
 /sdtool
 *.test
 /remote/
+/dist/

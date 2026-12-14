@@ -1,7 +1,8 @@
 // Command pupitre turns a Stream Deck into a front panel for the VMs of a
 // Proxmox host.
 //
-// Layout (from /etc/pupitre.json): VM keys, coloured by state (red off,
+// Layout (from ~/.config/pupitre/config.json, else /etc/pupitre.json): VM
+// keys, coloured by state (red off,
 // orange striped while starting or stopping, green running, purple while
 // locked, bright red pulsing on an error until tapped) with a badge that
 // says the same without relying on colour, paged through the VM slots.
@@ -43,6 +44,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,7 +70,7 @@ type KeyConfig struct {
 	Pool  string `json:"pool,omitempty"`
 }
 
-// Config is /etc/pupitre.json.
+// Config is the JSON config file (see configFile).
 type Config struct {
 	Brightness      int     `json:"brightness"`
 	DimBrightness   int     `json:"dim_brightness"`
@@ -218,6 +220,34 @@ func exitText() string {
 	return "pupitre\nstopped"
 }
 
+// systemConfig is read when the user has no config of their own.
+const systemConfig = "/etc/pupitre.json"
+
+// userConfig is the per-user config: $XDG_CONFIG_HOME/pupitre/config.json,
+// by default ~/.config/pupitre/config.json.
+func userConfig() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "pupitre", "config.json")
+}
+
+// configFile is the config to use: the -config flag if given, else the
+// user's own config if it exists, else the system one. It is looked up
+// again on every reload, so creating a user config takes effect at once.
+func configFile(flagPath string) string {
+	if flagPath != "" {
+		return flagPath
+	}
+	if p := userConfig(); p != "" {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return systemConfig
+}
+
 func configStamp(path string) string {
 	st, err := os.Stat(path)
 	if err != nil {
@@ -234,9 +264,12 @@ func (previewDevice) SetImage(int, image.Image) error        { return nil }
 func (previewDevice) SetBrightness(int) error                { return nil }
 func (previewDevice) ReadKeys(time.Duration) ([]bool, error) { return nil, nil }
 
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
 func main() {
 	log.SetFlags(0)
-	configPath := flag.String("config", "/etc/pupitre.json", "configuration file")
+	configPath := flag.String("config", "", "configuration file (default: ~/.config/pupitre/config.json if it exists, else "+systemConfig+")")
 	devicePath := flag.String("device", "", "hidraw node of the deck (default: first found)")
 	preview := flag.String("preview", "", "render the panel to this PNG and exit")
 	selectVM := flag.Int("select", 0, "preview: show this VM selected")
@@ -244,7 +277,12 @@ func main() {
 	webAddr := flag.String("web", "", "serve a simulated deck in the browser at this address (e.g. 127.0.0.1:8080); it mirrors the deck, or replaces it when there is none")
 	modelName := flag.String("model", "mk2", "-web without a deck: the model to simulate (mk2, xl, mini, neo)")
 	fake := flag.Bool("fake", false, "simulate Proxmox VMs in a temporary directory instead of using the host's")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("pupitre", version)
+		return
+	}
 	brands.Register()
 
 	cleanup := func() {}
@@ -429,9 +467,10 @@ func serve(ctx context.Context, configPath, devicePath string, host *Host, act *
 		defer tick.Stop()
 		stamp, loaded, failed := "", false, ""
 		for {
-			if s := configStamp(configPath); !loaded || s != stamp {
+			path := configFile(configPath)
+			if s := path + " " + configStamp(path); !loaded || s != stamp {
 				stamp = s
-				if c, err := loadConfig(configPath, m.Keys); err != nil {
+				if c, err := loadConfig(path, m.Keys); err != nil {
 					if msg := err.Error(); msg != failed {
 						logf("config not loaded: %v", err)
 						failed = msg
@@ -444,7 +483,7 @@ func serve(ctx context.Context, configPath, devicePath string, host *Host, act *
 					host.setIface(c.NetIface)
 					p.SetOptions(c.panelOptions(m.Keys))
 					ui.apply(c)
-					logf("%s on %s: config loaded, %d VM slots, %d other keys", m, where, len(c.VMSlots), len(c.Keys))
+					logf("%s on %s: config %s loaded, %d VM slots, %d other keys", m, where, path, len(c.VMSlots), len(c.Keys))
 					loaded, failed = true, ""
 				}
 			}
@@ -472,7 +511,7 @@ func serve(ctx context.Context, configPath, devicePath string, host *Host, act *
 
 func renderPreview(configPath, out string, sel, page int) error {
 	m, _ := streamdeck.LookupModel(0x0080)
-	cfg, err := loadConfig(configPath, m.Keys)
+	cfg, err := loadConfig(configFile(configPath), m.Keys)
 	if err != nil {
 		return err
 	}

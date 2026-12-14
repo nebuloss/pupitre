@@ -85,6 +85,26 @@ the bar in red. `Options.NoHoldBar` turns that off; `State` carries
 
 ## Build and test
 
+CI (`.github/workflows/ci.yml`) checks gofmt, runs `go vet` and
+`go test -race` on every push and pull request, and builds Debian packages
+for amd64, arm64 and armhf (downloadable from the run's artifacts). Pushing a
+`v*` tag also publishes a GitHub release with the packages:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+Build a package locally with `packaging/build-deb.sh [VERSION [ARCH]]`
+(needs `dpkg-deb`; output in `dist/`). It installs `/usr/bin/pupitre`,
+`/usr/bin/sdtool`, `pupitre.service` (enabled and started on first install),
+a udev rule giving every Stream Deck a `/dev/streamdeck` link, and a default
+`/etc/pupitre.json` (a conffile, kept on upgrade) that lists the host's VMs
+automatically; a fuller example is in `/usr/share/doc/pupitre/examples/`.
+
+```sh
+apt install ./pupitre_0.1.0_amd64.deb
+```
+
 Run `go vet ./...` and `go test ./...` anywhere. Release binaries and race
 tests (`go test -race ./...`, which needs cgo) are built on a build host:
 
@@ -103,8 +123,16 @@ every icon and widget.
 ## pupitre (pve2 front panel)
 
 `cmd/pupitre` is the Proxmox panel running on pve2 as `pupitre.service`
-(`/usr/local/bin/pupitre`, config `/etc/pupitre.json`, re-read when it
-changes; both files are in `deploy/`).
+(`/usr/local/bin/pupitre`; the unit and an example config are in
+`deploy/`).
+
+The config is `~/.config/pupitre/config.json` (`$XDG_CONFIG_HOME`) when that
+file exists, otherwise `/etc/pupitre.json`; `-config FILE` overrides both.
+The service runs as root, so its own config is
+`/root/.config/pupitre/config.json`: copy `/etc/pupitre.json` there to
+customise it without touching the packaged file. The file is looked up and
+re-read every 2 s, so creating, editing or deleting it takes effect at once,
+and the log says which file was loaded.
 
 - VM keys show an icon, a label and the state, by colour and by a badge in
   the top right corner (so it reads without telling red from green): dark

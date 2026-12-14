@@ -1,0 +1,23 @@
+{
+  "brightness": 70,
+  "dim_after_minutes": 15,
+  "dim_brightness": 15,
+  "hold_seconds": 1.5,
+  "select_seconds": 6,
+  "shutdown_timeout": 180,
+  "ram_reserve_gib": 2,
+  "net_iface": "vmbr0",
+
+  "vm_slots": [0, 1, 2, 5, 6, 7, 10, 11, 12],
+  "vms_auto": true,
+  "vms": [],
+
+  "actions": [3, 8, 13],
+  "actions_idle": ["up", "page", "down"],
+
+  "keys": {
+    "4":  { "stat": "cpu" },
+    "9":  { "stat": "ram" },
+    "14": { "stat": "temp" }
+  }
+}

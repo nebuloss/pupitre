@@ -1,0 +1,3 @@
+# Elgato Stream Deck (any model): a stable /dev/streamdeck name, readable by
+# root (the pupitre service) and by the user logged in at the seat.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0fd9", MODE="0660", TAG+="uaccess", SYMLINK+="streamdeck"

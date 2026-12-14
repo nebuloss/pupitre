@@ -1,0 +1,18 @@
+[Unit]
+Description=pupitre: Stream Deck control desk for Proxmox VMs
+Documentation=https://github.com/nebuloss/pupitre
+# Needs /etc/pve. Ordered before pve-guests so that, at shutdown, it stops
+# after the guests and the deck shows them going down.
+Wants=pve-cluster.service
+After=pve-cluster.service
+Before=pve-guests.service
+
+[Service]
+ExecStart=/usr/bin/pupitre
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

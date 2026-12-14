@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Stream Deck preview</title>
+<style>
+:root { --key: 72px; --zoom: 1.5; --cols: 5; --bright: 1; }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: #0c0c0e; color: #8d8d96; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; min-height: 100vh; padding: 20px;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#deck { --size: calc(var(--key) * var(--zoom)); --gap: calc(var(--size) * 0.22);
+  padding: calc(var(--gap) * 1.2); border-radius: calc(var(--gap) * 1.6);
+  background: linear-gradient(180deg, #26262b, #151518); box-shadow: 0 18px 50px #000c, inset 0 1px 0 #ffffff12, inset 0 -2px 0 #0008; }
+#grid { display: grid; gap: var(--gap); grid-template-columns: repeat(var(--cols), var(--size)); }
+.key { position: relative; width: var(--size); height: var(--size); border-radius: calc(var(--size) * 0.17); overflow: hidden;
+  background: #000; cursor: pointer; touch-action: none; outline: none;
+  box-shadow: 0 0 0 1px #000, 0 3px 0 #050506, 0 4px 8px #0009, inset 0 0 0 1px #ffffff0d; transition: transform 50ms, box-shadow 50ms; }
+.key img { display: block; width: 100%; height: 100%; pointer-events: none; filter: brightness(var(--bright)); }
+.key img[src=""] { visibility: hidden; }
+.key.down { transform: translateY(2px) scale(0.96); box-shadow: 0 0 0 1px #000, 0 1px 0 #050506, inset 0 0 0 1px #ffffff0d; }
+.key.held::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px #5b8defcc; pointer-events: none; }
+.key .hint { position: absolute; right: 4px; top: 2px; font-size: 10px; color: #fff6; pointer-events: none; display: none; }
+body.hints .key .hint { display: block; }
+#bar { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: center; }
+#bar label { display: flex; gap: 6px; align-items: center; }
+#status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #c0392b; vertical-align: 0; }
+#status.ok::before { background: #2ecc71; }
+input[type=range] { width: 110px; accent-color: #5b8def; }
+</style>
+</head>
+<body>
+<div id="deck"><div id="grid"></div></div>
+<div id="bar">
+  <span id="status">connecting</span>
+  <span id="name"></span>
+  <span id="bright"></span>
+  <label>zoom <input id="zoom" type="range" min="0.5" max="4" step="0.25"></label>
+  <label><input id="hints" type="checkbox"> keyboard</label>
+</div>
+<script>
+"use strict";
+const grid = document.getElementById("grid");
+const statusEl = document.getElementById("status");
+const keyRows = ["12345678", "qwertyui", "asdfghjk", "zxcvbnm,"];
+let model = null, els = [], keyboard = {};
+const down = new Set();     // keys this page holds
+const pointers = new Map(); // pointer or touch id -> key
+
+// Requests go one after the other so a release never overtakes its press.
+let chain = Promise.resolve();
+function post(url) {
+  chain = chain.then(() => fetch(url, { method: "POST", keepalive: true })).catch(() => {});
+}
+function press(k) {
+  if (k == null || k < 0 || !model || k >= model.keys || down.has(k)) return;
+  down.add(k);
+  els[k].classList.add("down");
+  post("/press?key=" + k + "&down=1");
+}
+function release(k) {
+  if (!down.has(k)) return;
+  down.delete(k);
+  if (els[k]) els[k].classList.remove("down");
+  post("/press?key=" + k + "&down=0");
+}
+function releaseAll() {
+  pointers.clear();
+  for (const k of [...down]) release(k);
+}
+
+function build(m) {
+  releaseAll();
+  model = m;
+  document.documentElement.style.setProperty("--key", m.keySize + "px");
+  document.documentElement.style.setProperty("--cols", m.cols);
+  document.getElementById("name").textContent = m.name;
+  grid.textContent = "";
+  els = [];
+  keyboard = {};
+  for (let i = 0; i < m.keys; i++) {
+    const el = document.createElement("div");
+    el.className = "key";
+    el.dataset.key = i;
+    const img = document.createElement("img");
+    img.alt = "";
+    img.src = "";
+    img.draggable = false;
+    el.appendChild(img);
+    const col = i % m.cols, row = Math.floor(i / m.cols);
+    const ch = (keyRows[row] || "")[col];
+    if (ch) {
+      keyboard[ch] = i;
+      const hint = document.createElement("span");
+      hint.className = "hint";
+      hint.textContent = ch;
+      el.appendChild(hint);
+    }
+    grid.appendChild(el);
+    els.push(el);
+  }
+}
+
+function keyOf(target) {
+  const el = target && target.closest ? target.closest(".key") : null;
+  return el ? Number(el.dataset.key) : null;
+}
+function grab(id, target) {
+  const k = keyOf(target);
+  if (k == null) return false;
+  pointers.set(id, k);
+  press(k);
+  return true;
+}
+function letGo(id) {
+  if (!pointers.has(id)) return;
+  const k = pointers.get(id);
+  pointers.delete(id);
+  if (![...pointers.values()].includes(k)) release(k);
+}
+
+if (window.PointerEvent) {
+  grid.addEventListener("pointerdown", e => {
+    if (e.button > 0) return;
+    if (grab(e.pointerId, e.target)) e.preventDefault();
+  });
+  // released anywhere, even outside the key, ends the press
+  window.addEventListener("pointerup", e => letGo(e.pointerId));
+  window.addEventListener("pointercancel", e => letGo(e.pointerId));
+} else {
+  grid.addEventListener("mousedown", e => { if (e.button === 0 && grab("mouse", e.target)) e.preventDefault(); });
+  window.addEventListener("mouseup", () => letGo("mouse"));
+  grid.addEventListener("touchstart", e => {
+    for (const t of e.changedTouches) grab("t" + t.identifier, t.target);
+    e.preventDefault();
+  }, { passive: false });
+  const end = e => { for (const t of e.changedTouches) letGo("t" + t.identifier); };
+  window.addEventListener("touchend", end);
+  window.addEventListener("touchcancel", end);
+}
+grid.addEventListener("contextmenu", e => e.preventDefault());
+grid.addEventListener("dragstart", e => e.preventDefault());
+
+window.addEventListener("keydown", e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === "INPUT") return;
+  const k = keyboard[e.key.toLowerCase()];
+  if (k == null) return;
+  e.preventDefault();
+  pointers.set("kb" + e.key.toLowerCase(), k);
+  press(k);
+});
+window.addEventListener("keyup", e => letGo("kb" + e.key.toLowerCase()));
+window.addEventListener("blur", releaseAll);
+document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(); });
+window.addEventListener("pagehide", () => {
+  if (down.size && navigator.sendBeacon) navigator.sendBeacon("/release");
+});
+
+const zoom = document.getElementById("zoom");
+function setZoom(z) {
+  zoom.value = z;
+  document.documentElement.style.setProperty("--zoom", z);
+  try { localStorage.setItem("deckZoom", z); } catch (e) {}
+}
+zoom.addEventListener("input", () => setZoom(zoom.value));
+let saved = null;
+try { saved = localStorage.getItem("deckZoom"); } catch (e) {}
+setZoom(saved || 1.5);
+const hints = document.getElementById("hints");
+hints.addEventListener("change", () => document.body.classList.toggle("hints", hints.checked));
+
+function apply(ev) {
+  if (ev.model) build(ev.model);
+  if (ev.brightness != null) {
+    document.documentElement.style.setProperty("--bright", 0.08 + 0.92 * ev.brightness / 100);
+    document.getElementById("bright").textContent = "brightness " + ev.brightness + "%";
+  }
+  if (ev.pressed) ev.pressed.forEach((p, i) => { if (els[i]) els[i].classList.toggle("held", p); });
+  if (ev.keys) for (const [k, b64] of Object.entries(ev.keys)) {
+    const el = els[Number(k)];
+    if (el) el.firstChild.src = b64 ? "data:image/png;base64," + b64 : "";
+  }
+}
+
+function connect() {
+  const es = new EventSource("/events");
+  es.onopen = () => { statusEl.className = "ok"; statusEl.textContent = "live"; };
+  es.onmessage = e => apply(JSON.parse(e.data));
+  es.onerror = () => {
+    statusEl.className = "";
+    statusEl.textContent = "reconnecting";
+    releaseAll();
+  };
+}
+connect();
+</script>
+</body>
+</html>

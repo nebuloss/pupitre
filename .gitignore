@@ -1,0 +1,7 @@
+/.crush/
+/.serena/cache/
+/.serena/project.local.yml
+/pupitre
+/sdtool
+*.test
+/remote/

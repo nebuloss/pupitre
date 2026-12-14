@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+
+# Before the /etc/pupitre/ layout the config was /etc/pupitre.json: keep it
+# as a drop-in, which overrides the packaged defaults.
+if [ "$1" = install ] && [ -f /etc/pupitre.json ] && [ ! -e /etc/pupitre/conf.d/50-pupitre.json ]; then
+	mkdir -p /etc/pupitre/conf.d
+	mv /etc/pupitre.json /etc/pupitre/conf.d/50-pupitre.json
+fi

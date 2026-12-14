@@ -45,7 +45,7 @@ root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 pkg="$root/pupitre_${version}_$arch"
 
-mkdir -p "$pkg/DEBIAN" "$pkg/usr/bin" "$pkg/etc" \
+mkdir -p "$pkg/DEBIAN" "$pkg/usr/bin" "$pkg/etc/pupitre/conf.d" \
 	"$pkg/lib/systemd/system" "$pkg/lib/udev/rules.d" \
 	"$pkg/usr/share/doc/pupitre/examples"
 
@@ -55,13 +55,13 @@ for cmd in pupitre sdtool; do
 		-o "$pkg/usr/bin/$cmd" "./cmd/$cmd"
 done
 
-install -m 644 packaging/pupitre.json "$pkg/etc/pupitre.json"
+install -m 644 packaging/pupitre.json "$pkg/etc/pupitre/config.json"
 install -m 644 packaging/pupitre.service "$pkg/lib/systemd/system/pupitre.service"
 install -m 644 packaging/70-streamdeck.rules "$pkg/lib/udev/rules.d/70-streamdeck.rules"
 install -m 644 README.md "$pkg/usr/share/doc/pupitre/README.md"
 install -m 644 deploy/pupitre.json "$pkg/usr/share/doc/pupitre/examples/pupitre.json"
-install -m 755 packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm "$pkg/DEBIAN/"
-echo /etc/pupitre.json >"$pkg/DEBIAN/conffiles"
+install -m 755 packaging/debian/preinst packaging/debian/postinst packaging/debian/prerm packaging/debian/postrm "$pkg/DEBIAN/"
+echo /etc/pupitre/config.json >"$pkg/DEBIAN/conffiles"
 chmod -R u=rwX,go=rX "$pkg"
 
 size=$(du -sk --exclude=DEBIAN "$pkg" | cut -f1)

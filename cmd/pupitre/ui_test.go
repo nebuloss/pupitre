@@ -375,24 +375,3 @@ func TestRenderAllStates(t *testing.T) {
 	tu.act.say(104, "timeout")
 	tu.p.Render(tu.clk)
 }
-
-func TestConfigFile(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	if got := configFile("/x.json"); got != "/x.json" {
-		t.Errorf("flag: %s", got)
-	}
-	if got := configFile(""); got != systemConfig {
-		t.Errorf("no user config: %s", got)
-	}
-	user := filepath.Join(dir, "pupitre", "config.json")
-	if err := os.MkdirAll(filepath.Dir(user), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(user, []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := configFile(""); got != user {
-		t.Errorf("user config: %s", got)
-	}
-}

@@ -98,8 +98,10 @@ Build a package locally with `packaging/build-deb.sh [VERSION [ARCH]]`
 (needs `dpkg-deb`; output in `dist/`). It installs `/usr/bin/pupitre`,
 `/usr/bin/sdtool`, `pupitre.service` (enabled and started on first install),
 a udev rule giving every Stream Deck a `/dev/streamdeck` link, and a default
-`/etc/pupitre.json` (a conffile, kept on upgrade) that lists the host's VMs
-automatically; a fuller example is in `/usr/share/doc/pupitre/examples/`.
+`/etc/pupitre/config.json` (a conffile, kept on upgrade) that lists the
+host's VMs automatically; a fuller example is in
+`/usr/share/doc/pupitre/examples/`. Installing over a hand-made setup moves
+an existing `/etc/pupitre.json` to `/etc/pupitre/conf.d/50-pupitre.json`.
 
 ```sh
 apt install ./pupitre_0.1.0_amd64.deb
@@ -126,13 +128,37 @@ every icon and widget.
 (`/usr/local/bin/pupitre`; the unit and an example config are in
 `deploy/`).
 
-The config is `~/.config/pupitre/config.json` (`$XDG_CONFIG_HOME`) when that
-file exists, otherwise `/etc/pupitre.json`; `-config FILE` overrides both.
-The service runs as root, so its own config is
-`/root/.config/pupitre/config.json`: copy `/etc/pupitre.json` there to
-customise it without touching the packaged file. The file is looked up and
-re-read every 2 s, so creating, editing or deleting it takes effect at once,
-and the log says which file was loaded.
+### Configuration
+
+The service reads `/etc/pupitre/config.json`, then every
+`/etc/pupitre/conf.d/*.json` in name order, each one overriding the
+previous: objects merge key by key, lists and plain values are replaced, and
+`null` removes a setting (back to its default). Keep `config.json` as
+shipped and put your changes in drop-ins, for example:
+
+```sh
+# /etc/pupitre/conf.d/10-vms.json: my VMs first, with my labels and icons
+{"vms": [{"vm": 101, "label": "Windows", "icon": "windows"}]}
+
+# /etc/pupitre/conf.d/20-keys.json: network instead of temperature on key 14
+{"keys": {"14": {"stat": "net"}}}
+```
+
+Files are re-read every 2 s, so adding, editing or removing one takes effect
+at once (the log says which files were loaded). Before saving, check the
+result and see what pupitre will use:
+
+```sh
+pupitre -check          # exit status 1 on any problem
+pupitre -print-config   # the files read, then the merged config with defaults
+```
+
+Run by hand as a normal user (previews, the web simulator), pupitre reads
+`~/.config/pupitre/config.json` instead when that file exists. `-config FILE`
+reads only that file. A config at the old place, `/etc/pupitre.json`, is
+still read when `/etc/pupitre/config.json` does not exist.
+
+### What the keys show
 
 - VM keys show an icon, a label and the state, by colour and by a badge in
   the top right corner (so it reads without telling red from green): dark
@@ -206,7 +232,8 @@ scp deploy/pupitre.service root@<pve-host>:/etc/systemd/system/
 ssh root@<pve-host> 'mv /usr/local/bin/pupitre.new /usr/local/bin/pupitre && systemctl daemon-reload && systemctl enable pupitre && systemctl restart pupitre'
 ```
 
-The first time, copy `deploy/pupitre.json` to `/etc/pupitre.json` and edit it.
+The first time, copy `deploy/pupitre.json` to `/etc/pupitre/config.json` and
+edit it.
 
 Preview a config without a deck: `pupitre -config deploy/pupitre.json -preview out.png [-select 105] [-page 2]`
 (run on pve2, where the VM state lives).

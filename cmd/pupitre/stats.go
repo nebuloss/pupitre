@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/nebuloss/pupitre/tile"
@@ -25,6 +26,8 @@ type statView struct {
 	// page and pages show which of several readings this is (temperature
 	// sensors); pages <= 1 shows nothing
 	page, pages int
+	// tag is a short note at the top right when there are no pages ("6000")
+	tag string
 }
 
 // levelOf is how bad v is against two thresholds: 0, 1 or 2.
@@ -76,6 +79,12 @@ func (u *UI) statView(k KeyConfig, sensor int, graph bool) statView {
 		v.icon, v.title = "memory", "RAM"
 		v.value, v.unit = fmt.Sprintf("%.0f", h.memUsed/gib), fmt.Sprintf("/%.0fG", h.memTotal/gib)
 		v.detail = fmt.Sprintf("ARC %.0fG", h.arc/gib)
+		if r := u.host.ram; r.speed > 0 {
+			v.title, v.tag = "RAM", strconv.Itoa(r.speed)
+			if r.kind != "" {
+				v.title = r.kind
+			}
+		}
 		v.level = levelOf(f, 0.75, 0.9)
 		if h.memTotal > 0 {
 			v.segs = []tile.Segment{{Value: f}, {Value: h.arc / h.memTotal}}
@@ -207,8 +216,11 @@ func (u *UI) drawStat(c *tile.Canvas, k KeyConfig, graph bool, sensor int, now t
 	// title's place.
 	c.Icon(tile.Icons[v.icon], tile.Box(s(4), s(3), s(14), s(14)), line)
 	titleW := n - s(23)
+	pos := v.tag
 	if v.pages > 1 {
-		pos := fmt.Sprintf("%d/%d", v.page+1, v.pages)
+		pos = fmt.Sprintf("%d/%d", v.page+1, v.pages)
+	}
+	if pos != "" {
 		c.Text(tile.Box(s(21), s(2), n-s(24), s(16)), pos,
 			tile.TextStyle{Font: tile.Medium, Size: 10 * f, MinSize: 6, Align: tile.Right, Color: tile.Alpha(tile.White, 0.8)})
 		titleW -= int(tile.MeasureText(tile.Medium, 10*f, pos)) + s(3)

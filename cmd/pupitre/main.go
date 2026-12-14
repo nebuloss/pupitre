@@ -18,6 +18,8 @@
 // most likely meant for the page keys. Stat keys otherwise show the host's
 // CPU, RAM, temperature, network, ZFS and VMs; tapping cpu, ram or net
 // toggles a history graph, tapping temp steps through the sensors.
+// The host has its own key, first among the VMs: selected, it offers power off, reboot, or
+// reboot into the firmware setup, each a hold of at least 3 s.
 //
 // The config is re-read when it changes; if it cannot be loaded, key 0
 // says so until it can. Jobs keep running, and are shown again, when the
@@ -81,7 +83,11 @@ type Config struct {
 	ShutdownTimeout int     `json:"shutdown_timeout"`
 	RAMReserveGiB   float64 `json:"ram_reserve_gib"`
 	NetIface        string  `json:"net_iface"`
-	Actions         []int   `json:"actions"` // keys of the action column, top to bottom
+	// HostKey puts the host first in the VM list; tapping it selects it.
+	HostKey bool `json:"host_key"`
+	// HostPower lets the selected host be powered off or rebooted (long holds).
+	HostPower bool  `json:"host_power"`
+	Actions   []int `json:"actions"` // keys of the action column, top to bottom
 	// ActionsIdle is what the action keys show while no VM is selected: a
 	// stat, or "up", "page" and "down" to page through the VMs.
 	ActionsIdle []string `json:"actions_idle"`
@@ -98,7 +104,7 @@ var stats = map[string]bool{"cpu": true, "ram": true, "temp": true, "net": true,
 
 func defaultConfig() Config {
 	return Config{Brightness: 70, DimBrightness: 15, DimAfterMinutes: 15, HoldSeconds: 1.5,
-		SelectSeconds: 6, ShutdownTimeout: 180, RAMReserveGiB: 2, NetIface: "vmbr0", ActionsIdle: []string{"up", "page", "down"}}
+		SelectSeconds: 6, ShutdownTimeout: 180, RAMReserveGiB: 2, NetIface: "vmbr0", HostKey: true, HostPower: true, ActionsIdle: []string{"up", "page", "down"}}
 }
 
 // Lower bounds for the timings, so a typo cannot make force stop a tap or

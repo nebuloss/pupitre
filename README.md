@@ -219,6 +219,16 @@ still read when `/etc/pupitre/config.json` does not exist.
 - A sensor above its critical temperature (the temperature key jumps to
   it) or a ZFS pool that is not ONLINE pulses its key, and wakes a dimmed
   deck once when it starts; so does a VM crash. Alerts never act.
+- The host comes first in the VM list, with the Proxmox logo, its CPU and
+  uptime (`"host_key": false` hides it). Tap it to select it: the action
+  column then offers power off, reboot and "BIOS setup" (reboot into the
+  UEFI firmware setup, offered only when the firmware supports it). Each is a
+  hold of at least 3 s (twice `hold_seconds` if longer) whose label says how
+  many VMs are running; Proxmox shuts the VMs down as the host goes down.
+  Taps never act. Set `"host_power": false` to turn this off.
+- The RAM key shows the memory type and the speed it runs at in its header
+  ("DDR5 6000"), read from the SMBIOS table at start (so an XMP/EXPO profile
+  shows).
 - Icons: any built-in name (`sdtool icons` shows them) plus `arch`,
   `windows`, `android` and `zeetim` from `tile/brands`.
 

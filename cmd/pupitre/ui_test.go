@@ -30,6 +30,7 @@ func newTestUI(t *testing.T, vms ...int) *testUI {
 	host.memTotal = 64 << 30 // room for any VM
 	cfg := defaultConfig()
 	cfg.VMSlots, cfg.Actions = []int{0, 1, 2}, []int{3, 8, 13}
+	cfg.HostKey = false // tests that want the host key turn it on
 	for _, id := range vms {
 		cfg.VMs = append(cfg.VMs, KeyConfig{VM: id})
 		e.vm(id, "name: vm"+strconv.Itoa(id), "memory: 1024")

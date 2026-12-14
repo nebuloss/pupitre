@@ -33,6 +33,9 @@ func guessIcon(name, tags string) string {
 // vms_auto) the host's other VMs by id, templates left out.
 func listVMs(cfg Config) []KeyConfig {
 	var out []KeyConfig
+	if cfg.HostKey {
+		out = append(out, hostKey())
+	}
 	seen := map[int]bool{}
 	for _, k := range cfg.Keys {
 		if k.VM != 0 {
@@ -86,7 +89,9 @@ func (u *UI) refreshVMs() {
 	u.mu.Unlock()
 	watch := cfg.vmids()
 	for _, k := range list {
-		watch = append(watch, k.VM)
+		if k.VM > 0 {
+			watch = append(watch, k.VM)
+		}
 	}
 	u.act.setWatch(watch)
 	if changed {

@@ -21,10 +21,16 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	dir := t.TempDir()
 	saved := []string{qemuConf, qemuRun, mappingPCI, mappingUSB, activeTasks, nodeName}
+	savedHost := runHost
 	t.Cleanup(func() {
 		qemuConf, qemuRun, mappingPCI, mappingUSB, activeTasks, nodeName = saved[0], saved[1], saved[2], saved[3], saved[4], saved[5]
 		runQM = qm
+		runHost = savedHost
 	})
+	runHost = func(args ...string) error {
+		t.Errorf("systemctl %v run by a test", args)
+		return nil
+	}
 	qemuConf, qemuRun = filepath.Join(dir, "qemu-server"), filepath.Join(dir, "run")
 	mappingPCI, mappingUSB = filepath.Join(dir, "pci.cfg"), filepath.Join(dir, "usb.cfg")
 	activeTasks, nodeName = filepath.Join(dir, "active"), "pve2"

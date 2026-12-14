@@ -109,6 +109,10 @@ func (f *fakePVE) install(dir string) error {
 		}
 	}
 	runQM = f.qm
+	runHost = func(args ...string) error {
+		logf("fake: systemctl %s (not run)", strings.Join(args, " "))
+		return nil
+	}
 	return nil
 }
 

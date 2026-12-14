@@ -48,6 +48,7 @@ type Host struct {
 	poolsAt             time.Time
 	backupsAt           time.Time
 	temps               []*sensor
+	ram                 ramInfo // read once at start; never written after
 }
 
 func newHost(netIface string) *Host {
@@ -60,6 +61,7 @@ func newHost(netIface string) *Host {
 		h.history[k] = tile.NewHistory(graphSamples)
 	}
 	h.temps = findTempSensors()
+	h.ram = readRAMInfo()
 	return h
 }
 

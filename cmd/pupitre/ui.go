@@ -85,6 +85,7 @@ type UI struct {
 	pins               map[int]pin     // action slot -> the press under way
 	flashUp, flashDown time.Time       // page keys stay lit briefly after a tap
 	alerting           map[string]bool // alerts already seen, so each wakes the deck once
+	firmware           bool            // the host can reboot into its firmware setup
 }
 
 // pin is what an action key offered when it went down; the release or hold
@@ -98,7 +99,7 @@ type pin struct {
 
 func newUI(p *panel.Panel, h *Host, a *Actions) *UI {
 	return &UI{p: p, host: h, act: a, now: time.Now, graphs: map[int]bool{}, sensors: map[int]int{},
-		slotVM: map[int]int{}, pins: map[int]pin{}, alerting: map[string]bool{}}
+		slotVM: map[int]int{}, pins: map[int]pin{}, alerting: map[string]bool{}, firmware: firmwareSetupSupported()}
 }
 
 // tapVM selects VM id; but if its key shows an error, the tap only
@@ -298,6 +299,9 @@ type vmView struct {
 var lockedStates = map[string]bool{"backup": true, "snapshot": true, "migrating": true}
 
 func (u *UI) vmView(k KeyConfig, now time.Time) vmView {
+	if k.VM == hostID {
+		return u.hostView(k, now)
+	}
 	id := k.VM
 	snap := u.act.snapshot()
 	conf := snap.conf(id)
@@ -447,6 +451,9 @@ type action struct {
 // start or shut down, slot 1 restart, slot 2 force stop. It reads only the
 // snapshot, so it is cheap enough to call on every frame.
 func (u *UI) actions(id int) [3]*action {
+	if id == hostID {
+		return u.hostActions()
+	}
 	var out [3]*action
 	snap := u.act.snapshot()
 	conf := snap.conf(id)
@@ -582,7 +589,11 @@ func (u *UI) actionKey(slot int) *panel.Key {
 				}
 				return
 			}
-			drawAction(c, u.actions(id)[slot], slot, u.act.snapshot().name(id), left, s)
+			name := nodeName
+			if id != hostID {
+				name = u.name(u.act.snapshot(), id)
+			}
+			drawAction(c, u.actions(id)[slot], slot, name, left, s)
 		},
 		OnDown:    func() { u.pinAction(slot) },
 		OnRelease: func(panel.Press) { u.unpin(slot) },
@@ -694,7 +705,7 @@ var detailStats = map[string]bool{"cpu": true, "ram": true, "temp": true}
 
 func (u *UI) statKey(idx int, k KeyConfig) *panel.Key {
 	key := &panel.Key{Draw: func(c *tile.Canvas, s panel.State) {
-		if id, _ := u.selection(s.Now); id != 0 && detailStats[k.Stat] {
+		if id, _ := u.selection(s.Now); id > 0 && detailStats[k.Stat] {
 			u.drawVMStat(c, id, k.Stat, s.Now)
 			return
 		}
@@ -707,7 +718,7 @@ func (u *UI) statKey(idx int, k KeyConfig) *panel.Key {
 	// selected VM they do nothing
 	showsVM := func() bool {
 		id, _ := u.selection(u.now())
-		return id != 0 && detailStats[k.Stat]
+		return id > 0 && detailStats[k.Stat]
 	}
 	switch k.Stat {
 	case "temp":
